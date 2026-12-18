@@ -30,78 +30,78 @@ function Test-IsAdmin {                                                         
 }
 
 
-function Stop-MalwareProcess {                                                       # called in [T5]
-    Write-Step "Step 1: killing the malware process"                                 # [T5.1] → prints "[*] Step 1: killing the malware process"
+# How to read the comments below:  what the line does → what happened 
+# (brackets) = only happens on a clean VM, when the malware isn't there
 
-    $procs = Get-Process -Name $ProcessNames -ErrorAction SilentlyContinue           # [T5.2] → $procs = 1 process: maltrack, PID 2900   (mal-track had already quit → just not in the list, no error)
-    if (-not $procs) {                                                               # [T5.3] → $procs is NOT empty → this block is skipped
-        Write-Skip "malware is not running"
-        return
+
+function Stop-MalwareProcess {                                           # [T5]
+    Write-Step "Step 1: killing the malware process"                     # print title
+
+    $procs = Get-Process -Name $ProcessNames -ErrorAction SilentlyContinue   # find maltrack / mal-track, no error if missing → found maltrack, PID 2900
+    if (-not $procs) {                                                   # found nothing? → no, skip this block
+        Write-Skip "malware is not running"                              # (print "not running")
+        return                                                           # (leave Step 1 early)
     }
 
-    foreach ($p in $procs) {                                                         # [T5.4] → 1 turn only: $p = maltrack (2900)
-        Write-Ok "killing $($p.Name).exe (PID $($p.Id))"                            #        → prints "[+] killing maltrack.exe (PID 2900)"
-        Stop-Process -Id $p.Id -Force -ErrorAction Stop                              #        → PID 2900 dies (gone from Process Explorer)
+    foreach ($p in $procs) {                                             # once per process found → 1 time, $p = maltrack
+        Write-Ok "killing $($p.Name).exe (PID $($p.Id))"                # print name + PID → "killing maltrack.exe (PID 2900)"
+        Stop-Process -Id $p.Id -Force -ErrorAction Stop                  # kill it, no questions → PID 2900 gone
     }
 
-    Start-Sleep -Milliseconds 500                                                    # [T5.5] → waits 0.5 s → Windows unlocks maltrack.exe → back to MAIN
+    Start-Sleep -Milliseconds 500                                        # wait 0.5 s so the .exe file unlocks
 }
 
 
-function Remove-Persistence {                                                        # called in [T6]
-    Write-Step "Step 2: removing persistence (Run / RunOnce keys)"                   # [T6.1] → prints "[*] Step 2: ..."
+function Remove-Persistence {                                            # [T6]
+    Write-Step "Step 2: removing persistence (Run / RunOnce keys)"       # print title
 
-    foreach ($key in $RunKeys) {                                                     # [T6.2] → 4 turns, $key = each path from [T1]
-        if (-not (Test-Path $key)) {                                                 #        → all 4 keys existed on this VM → never entered
-            Write-Skip "$key (does not exist)"
-            continue
+    foreach ($key in $RunKeys) {                                         # once per key → 4 times
+        if (-not (Test-Path $key)) {                                     # key doesn't exist? → no, all 4 existed
+            Write-Skip "$key (does not exist)"                           # (print "does not exist")
+            continue                                                     # (skip to the next key)
         }
 
-        $entries = (Get-ItemProperty -Path $key).PSObject.Properties |              #        turn 1 (HKCU\Run) → $entries = OneDrive, Mal-Track
-                   Where-Object { $_.Name -notlike "PS*" }                           #        → PSPath, PSDrive... thrown away, real entries kept
+        $entries = (Get-ItemProperty -Path $key).PSObject.Properties |  # read every entry in the key...
+                   Where-Object { $_.Name -notlike "PS*" }               # ...minus PowerShell's extras → HKCU\Run: OneDrive, Mal-Track
 
-        $bad = $entries | Where-Object { $_.Name -eq $RunValueName -or "$($_.Value)" -match "maltrack" }
-                                                                                     #        turn 1: $_ = OneDrive  → name ≠ Mal-Track, value has no "maltrack" → NOT kept
-                                                                                     #                $_ = Mal-Track → name matches → KEPT
-                                                                                     #        → $bad = Mal-Track
-                                                                                     #        turns 2-4: nothing matches → $bad = empty
+        $bad = $entries | Where-Object { $_.Name -eq $RunValueName -or "$($_.Value)" -match "maltrack" }   # keep entries named Mal-Track or pointing at maltrack → HKCU\Run: Mal-Track; other 3 keys: nothing
 
-        if (-not $bad) {                                                             #        turns 2-4 → enter here
-            Write-Skip "$key is clean"                                               #        → prints "[-] HKCU:\...\RunOnce is clean" (and HKLM Run, HKLM RunOnce)
-            continue                                                                 #        → jump to the next turn
+        if (-not $bad) {                                                 # nothing bad in this key? → true for the other 3 keys
+            Write-Skip "$key is clean"                                   # print "is clean" → 3 times
+            continue                                                     # skip to the next key
         }
 
-        foreach ($entry in $bad) {                                                   #        turn 1 only → $entry = Mal-Track
-            Remove-ItemProperty -Path $key -Name $entry.Name -ErrorAction Stop       #        → the Mal-Track line is deleted from HKCU\Run (OneDrive untouched)
-            Write-Ok "removed '$($entry.Name)' -> $($entry.Value)"                  #        → prints "[+] removed 'Mal-Track' -> C:\Users\user\Documents\maltrack\maltrack.exe"
-            Write-Ok "   from $key"                                                  #        → prints "[+]    from HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+        foreach ($entry in $bad) {                                       # once per bad entry → 1 time, $entry = Mal-Track
+            Remove-ItemProperty -Path $key -Name $entry.Name -ErrorAction Stop   # delete that one entry → Mal-Track gone, OneDrive stays
+            Write-Ok "removed '$($entry.Name)' -> $($entry.Value)"      # print what was removed
+            Write-Ok "   from $key"                                      # print which key
         }
-    }                                                                                # [T6.3] → after turn 4 → back to MAIN
+    }
 }
 
 
-function Remove-MalwareFiles {                                                       # called in [T7]
-    Write-Step "Step 3: deleting the malware files"                                  # [T7.1] → prints "[*] Step 3: ..."
+function Remove-MalwareFiles {                                           # [T7]
+    Write-Step "Step 3: deleting the malware files"                      # print title
 
-    if (-not (Test-Path $InstallDir)) {                                              # [T7.2] → C:\Users\user\Documents\maltrack exists → block skipped
-        Write-Skip "$InstallDir not found"
-        return
+    if (-not (Test-Path $InstallDir)) {                                  # folder missing? → no, it was there
+        Write-Skip "$InstallDir not found"                               # (print "not found")
+        return                                                           # (leave Step 3 early)
     }
 
-    Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction Stop                  # [T7.3] → folder + maltrack.exe inside it deleted (works because [T5.5] unlocked it)
+    Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction Stop      # delete folder + everything inside → maltrack folder gone
 
-    if (Test-Path $InstallDir) {                                                     # [T7.4] → folder no longer exists → else branch
-        Write-Bad "could not delete $InstallDir"
+    if (Test-Path $InstallDir) {                                         # still there? → no
+        Write-Bad "could not delete $InstallDir"                         # (print red error)
     } else {
-        Write-Ok "deleted $InstallDir"                                               #        → prints "[+] deleted C:\Users\user\Documents\maltrack"
+        Write-Ok "deleted $InstallDir"                                   # print "deleted"
     }
 }
 
 
-function Show-AttackerIP {                                                           # called in [T8]
-    Write-Step "Step 4: attacker information"                                        # [T8.1] → prints "[*] Step 4: attacker information"
-    Write-Host "    Attacker C2 address: $C2Address`:$C2Port" -ForegroundColor Yellow    # [T8.2] → prints "Attacker C2 address: 127.0.0.1:1010" (yellow)
-    Write-Skip "source: Procmon > Tools > Network Summary (4 connect attempts to ${C2Address}:$C2Port)"   # [T8.3] → prints where the IP came from
+function Show-AttackerIP {                                               # [T8]
+    Write-Step "Step 4: attacker information"                            # print title
+    Write-Host "    Attacker C2 address: $C2Address`:$C2Port" -ForegroundColor Yellow   # print the IP → "127.0.0.1:1010"
+    Write-Skip "source: Procmon > Tools > Network Summary (4 connect attempts to ${C2Address}:$C2Port)"   # print where we found it
 }
 
 
