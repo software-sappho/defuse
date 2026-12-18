@@ -1,4 +1,4 @@
-# TRACE: what happened when this ran on the infected VM (18 Dec).
+# TRACE: what happened when this ran on the infected VM .
 # Read the [T..] numbers in order: that's the order the lines actually run.
 # Values after "→" are the real values from that run.
 
@@ -121,7 +121,7 @@ try {
     Show-AttackerIP                                                                  # [T8] → jump up to Show-AttackerIP
     Write-Host "`n=== Done. Reboot and check Task Manager + regedit to confirm. ===" -ForegroundColor Yellow   # [T9] → prints "Done" → script ends
 }
-catch {                                                                              # never reached on 18 Dec (no errors)
+catch {                                                                              # never reached (no errors)
     Write-Bad "Something went wrong: $($_.Exception.Message)"                        # if e.g. [T7.3] had failed → prints the error in red
     exit 1
 }
