@@ -50,7 +50,8 @@ The program runs **four steps, in this order**:
 | 4 | `Show-AttackerIP` | Displays the attacker's C2 address: **`127.0.0.1:1010`**. |
 
 **Why this order matters:**
-- The process must be killed **first**. A running program locks its own file (it can't be deleted while running), and a live RAT could write its persistence back.
+- The process must be killed **first**. While a program is running, Windows marks its `.exe` file as **in use** (locked), just as you can't delete a Word document while it's open in Word. Trying to delete `maltrack.exe` while it runs fails with a "file is in use" error. A live RAT could also write its persistence back.
+- After killing it, the script **waits 0.5 seconds** so Windows fully releases the lock before the file is deleted in step 3.
 - Persistence is removed **before** the files, so even if the file deletion failed, the malware would no longer start at the next login.
 
 **About the IP address:** DarkComet stores its settings (including the C2 address) **encrypted** inside the executable, so the address does not appear as plain text in the file or in memory. It was found by **dynamic analysis**: watching the malware's connection attempts with Process Monitor (see section 4.7). The program displays this address together with its source.
@@ -85,6 +86,25 @@ The program runs **four steps, in this order**:
 ---
 
 ## 3. How to run
+
+### 3.1 Verify the sample (optional)
+
+A **SHA256 hash** is a fingerprint of a file's contents: the same file always gives the same 64-character code, and changing even one byte gives a completely different one. Moving or renaming the file does not change it. To confirm you are testing the exact sample this project analysed, compare its hash with:
+
+`56dc8f5a9da57e9cdf09fa066ce6ddfc999129b2ba4356ffb3ee45689481c1c6`
+
+- **Linux:**
+  ```bash
+  sha256sum Fynloski_ON_VM_ONLY.zip
+  ```
+- **Windows (PowerShell):**
+  ```powershell
+  Get-FileHash .\Fynloski_ON_VM_ONLY.zip -Algorithm SHA256
+  ```
+
+(Windows prints the hash in capital letters; that is the same value.)
+
+### 3.2 Run the removal program
 
 Inside the infected Windows VM:
 
@@ -121,7 +141,7 @@ Inside the infected Windows VM:
 | Drag-and-drop | Disabled |
 | Shared folders | None |
 | USB | No USB devices passed to the VM |
-| Remote Desktop server | Disabled |
+| VirtualBox Remote Desktop server | Disabled (VirtualBox default, checked on the VM's Details page) |
 
 **Proof of isolation** (inside the VM): `ipconfig` showed no network adapter, and `ping 8.8.8.8` returned 100% loss.
 
